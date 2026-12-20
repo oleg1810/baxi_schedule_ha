@@ -1,1 +1,18 @@
-
+alias: 'Baxi: повідомлення про зміну розкладу в Telegram'
+description: Повідомлення про команду опалення за тижневим розкладом
+triggers:
+  - trigger: event
+    event_type: baxi_schedule_changed
+conditions: []
+actions:
+  - action: notify.send_message
+    target:
+      entity_id: notify.oleg_kinyayev
+    data:
+      message: |
+        {% if trigger.event.data.hvac_mode == 'heat' %}
+          🔥 Розклад Baxi: надіслано команду УВІМКНУТИ опалення.
+        {% else %}
+          ❄️ Розклад Baxi: надіслано команду ВИМКНУТИ опалення.
+        {% endif %}
+mode: queued
