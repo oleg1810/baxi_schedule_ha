@@ -1,0 +1,53 @@
+alias: 'Baxi: тижневий розклад'
+description: Надсилання команд OTGateway за CSV-розкладом
+triggers:
+  - trigger: time_pattern
+    minutes: /30
+conditions: []
+actions:
+  - action: pyscript.read_baxi_heating_schedule
+    response_variable: schedule
+  - condition: template
+    value_template: '{{ schedule.response.exists | default(false) }}'
+  - variables:
+      csv_lines: |-
+        {{ schedule.response.csv.split('
+        ') }}
+      day_row: '{{ now().weekday() + 1 }}'
+      slot: '{{ now().hour * 2 + (1 if now().minute >= 30 else 0) + 1 }}'
+  - variables:
+      current_value: '{{ csv_lines[day_row | int].split('','')[slot | int] | int }}'
+  - variables:
+      previous_value: |-
+        {% if slot | int > 1 %}
+          {{ csv_lines[day_row | int].split(',')[slot | int - 1] | int }}
+        {% else %}
+          {% set previous_day = (now().weekday() + 6) % 7 + 1 %}
+          {{ csv_lines[previous_day].split(',')[48] | int }}
+        {% endif %}
+  - condition: template
+    value_template: '{{ current_value | int != previous_value | int }}'
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: '{{ current_value | int == 1 }}'
+        sequence:
+          - action: climate.set_hvac_mode
+            target:
+              entity_id: climate.openthermwt32_heating
+            data:
+              hvac_mode: heat
+          - action: notify.oleg_kinyayev
+            data:
+              message: 'Розклад Baxi: HA надіслав OTGateway команду УВІМКНУТИ опалення.'
+    default:
+      - action: climate.set_hvac_mode
+        target:
+          entity_id: climate.openthermwt32_heating
+        data:
+          hvac_mode: 'off'
+      - action: notify.oleg_kinyayev
+        data:
+          message: 'Розклад Baxi: HA надіслав OTGateway команду ВИМКНУТИ опалення.'
+initial_state: false
+mode: single
