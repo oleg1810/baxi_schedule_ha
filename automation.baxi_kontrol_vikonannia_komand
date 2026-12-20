@@ -1,0 +1,8 @@
+alias: 'Baxi: виконання тижневого розкладу'
+description: Надсилання команди OTGateway при зміні стану розкладу
+triggers:
+  - trigger: time_pattern
+    minutes: /30
+actions:
+  - action: pyscript.check_baxi_heating_schedule
+mode: single
