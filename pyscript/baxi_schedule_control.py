@@ -13,9 +13,6 @@ DAYS = [
     "Sunday",
 ]
 
-# Попередній стан розкладу в пам'яті Pyscript
-last_state = None
-
 
 @pyscript_executor
 def _read_schedule_file():
@@ -50,60 +47,48 @@ def read_current_schedule_state():
     return int(value)
 
 
-@time_trigger("startup")
-def initialize_baxi_schedule():
-    global last_state
-
-    try:
-        last_state = read_current_schedule_state()
-        log.info(
-            f"Baxi schedule: початковий стан запам'ятовано: {last_state}"
-        )
-    except Exception as error:
-        last_state = None
-        log.error(f"Baxi schedule initialization error: {error}")
-
-
-@service
-def check_baxi_heating_schedule():
-    global last_state
-
+def _check_baxi_heating_schedule():
     try:
         desired_state = read_current_schedule_state()
     except Exception as error:
         log.error(f"Baxi schedule read error: {error}")
         return
 
-    # Якщо стан ще не ініціалізований — тільки запам'ятовуємо
-    if last_state is None:
-        last_state = desired_state
-        log.info(f"Baxi schedule baseline: {desired_state}")
+    desired_hvac_mode = "heat" if desired_state == 1 else "off"
+    actual_hvac_mode = state.get("climate.openthermwt32_heating")
+
+    # Не надсилаємо команду, поки OTGateway не повідомив реальний стан
+    if actual_hvac_mode not in ("heat", "off"):
+        log.warning(
+            f"Baxi schedule: стан OTGateway недоступний: {actual_hvac_mode}"
+        )
         return
 
-    # Немає зміни — нічого не робимо
-    if desired_state == last_state:
+    # Розклад і фактичний режим збігаються — нічого не робимо
+    if actual_hvac_mode == desired_hvac_mode:
         return
 
-    # Фіксуємо зміну до виклику сервісів, щоб не повторювати команду
-    last_state = desired_state
-
-    if desired_state == 1:
-        hvac_mode = "heat"
-        message = "Розклад Baxi: HA надіслав команду УВІМКНУТИ опалення."
-    else:
-        hvac_mode = "off"
-        message = "Розклад Baxi: HA надіслав команду ВИМКНУТИ опалення."
-
+    # Режими не збігаються — надсилаємо команду
     service.call(
         "climate",
         "set_hvac_mode",
         entity_id="climate.openthermwt32_heating",
-        hvac_mode=hvac_mode
+        hvac_mode=desired_hvac_mode
     )
 
-    log.info(f"Baxi schedule: команда {hvac_mode} надіслана")
+    log.info(f"Baxi schedule: команда {desired_hvac_mode} надіслана")
 
     event.fire(
         "baxi_schedule_changed",
-        hvac_mode=hvac_mode
+        hvac_mode=desired_hvac_mode
     )
+
+
+@time_trigger("startup")
+def initialize_baxi_schedule():
+    _check_baxi_heating_schedule()
+
+
+@service
+def check_baxi_heating_schedule():
+    _check_baxi_heating_schedule()
