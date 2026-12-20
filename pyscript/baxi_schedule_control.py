@@ -101,10 +101,4 @@ def check_baxi_heating_schedule():
         hvac_mode=hvac_mode
     )
 
-    service.call(
-        "notify",
-        "oleg_kinyayev",
-        message=message
-    )
-
     log.info(f"Baxi schedule: команда {hvac_mode} надіслана")
