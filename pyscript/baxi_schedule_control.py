@@ -102,3 +102,8 @@ def check_baxi_heating_schedule():
     )
 
     log.info(f"Baxi schedule: команда {hvac_mode} надіслана")
+
+    event.fire(
+        "baxi_schedule_changed",
+        hvac_mode=hvac_mode
+    )
